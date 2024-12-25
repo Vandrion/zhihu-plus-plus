@@ -71,7 +71,7 @@ class QuestionDetailsFragment : Fragment() {
                     fetch()
                 }
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             if (activity != null) {
                 gViewModel.toast.postValue("Failed to load answers")
             }

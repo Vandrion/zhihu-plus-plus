@@ -13,7 +13,7 @@
             android:layout_height="match_parent"
             android:layout_marginHorizontal="16dp"
             app:layoutManager="LinearLayoutManager"
-            tools:listitem="@layout/fragment_home_article_item"/>
+            tools:listitem="@layout/item_home_article_feed"/>
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/refresh_list"

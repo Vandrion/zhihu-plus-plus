@@ -12,14 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.github.zly2006.zhihu.data.AccountData
+import com.github.zly2006.zhihu.CollectionContent
+import com.github.zly2006.zhihu.NavDestination
 import com.github.zly2006.zhihu.v2.viewmodel.CollectionsViewModel
 
 @Composable
-fun CollectionScreen() {
+fun CollectionScreen(
+    urlToken: String,
+    onNavigate: (NavDestination) -> Unit,
+) {
     val context = LocalContext.current
     val viewModel = viewModel {
-        CollectionsViewModel(AccountData.data.self!!.url_token!!)
+        CollectionsViewModel(urlToken)
     }
     val collections = viewModel.allData
     val listState = rememberLazyListState()
@@ -54,7 +58,7 @@ fun CollectionScreen() {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 elevation = CardDefaults.cardElevation(4.dp),
                 onClick = {
-
+                    onNavigate(CollectionContent(collection.id))
                 }
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {

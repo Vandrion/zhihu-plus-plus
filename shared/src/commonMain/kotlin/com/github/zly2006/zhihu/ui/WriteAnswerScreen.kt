@@ -18,31 +18,20 @@
 package com.github.zly2006.zhihu.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,20 +46,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.github.zly2006.zhihu.editor.UnknownImageFormatException
+import com.github.zly2006.zhihu.editor.ZhihuImageUploadSource
 import com.github.zly2006.zhihu.editor.compileMdToZhihuHtml
 import com.github.zly2006.zhihu.editor.rememberImagePickerLauncher
 import com.github.zly2006.zhihu.editor.rememberZhihuAnswerPublisher
+import com.github.zly2006.zhihu.editor.uploadZhihuImage
 import com.github.zly2006.zhihu.markdown.zhihuHtmlToMarkdown
 import com.github.zly2006.zhihu.navigation.Article
 import com.github.zly2006.zhihu.navigation.ArticleType
@@ -78,19 +64,21 @@ import com.github.zly2006.zhihu.navigation.LocalNavigator
 import com.github.zly2006.zhihu.navigation.WriteAnswer
 import com.github.zly2006.zhihu.shared.platform.rememberPlainTextClipboard
 import com.github.zly2006.zhihu.shared.platform.rememberSettingsStore
-import com.github.zly2006.zhihu.shared.platform.rememberSystemUrlOpener
 import com.github.zly2006.zhihu.shared.platform.rememberUserMessageSink
-import com.github.zly2006.zhihu.shared.util.HttpStatusException
-import com.github.zly2006.zhihu.ui.components.MarkdownShortcutToolbar
 import com.github.zly2006.zhihu.ui.components.MyModalBottomSheet
 import com.github.zly2006.zhihu.ui.components.SettingItemWithSwitch
-import com.github.zly2006.zhihu.ui.components.WriteAnswerPreviewSheet
-import com.github.zly2006.zhihu.ui.components.applyMarkdownShortcut
+import com.github.zly2006.zhihu.ui.components.WriteContentFabColumn
+import com.github.zly2006.zhihu.ui.components.WriteContentMarkdownEditor
+import com.github.zly2006.zhihu.ui.components.WriteContentPreviewSheet
 import com.github.zly2006.zhihu.ui.components.replaceSelection
+import com.github.zly2006.zhihu.viewmodel.rememberPaginationEnvironment
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
 const val WRITE_ANSWER_CONTENT_TAG = "WriteAnswerContent"
+const val WRITE_ANSWER_FAB_PREVIEW_TAG = "WriteAnswerFabPreview"
+const val WRITE_ANSWER_FAB_IMAGE_TAG = "WriteAnswerFabImage"
+const val WRITE_ANSWER_FAB_SAVE_TAG = "WriteAnswerFabSave"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,8 +89,6 @@ fun WriteAnswerScreen(
     val userMessages = rememberUserMessageSink()
     val publisher = rememberZhihuAnswerPublisher()
     val coroutineScope = rememberCoroutineScope()
-    val editorScrollState = androidx.compose.foundation.rememberScrollState()
-    val openUrl = rememberSystemUrlOpener()
     val copyToClipboard = rememberPlainTextClipboard()
     val settings = rememberSettingsStore()
     val focusManager = LocalFocusManager.current
@@ -133,8 +119,36 @@ fun WriteAnswerScreen(
         return answerId
     }
 
-    fun submit(publish: Boolean) {
-        if (!publisher.isSupported) return
+    fun showPreview() {
+        if (isSubmitting || content.text.isBlank()) return
+        val useWebView = settings.getBoolean(ARTICLE_USE_WEBVIEW_PREFERENCE_KEY, false)
+        val markdownSnapshot = content.text
+        coroutineScope.launch {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            yield()
+            previewUseWebView = useWebView
+            previewMarkdown = markdownSnapshot
+            previewHtml = null
+            showPreviewSheet = true
+            if (!useWebView) {
+                isPreviewLoading = false
+                return@launch
+            }
+            isPreviewLoading = true
+            runCatching {
+                compileMdToZhihuHtml(markdown = markdownSnapshot)
+            }.onSuccess { html ->
+                previewHtml = html
+            }.onFailure { e ->
+                errorDialogMessage = buildWriteOperationErrorMessage("生成预览失败", e)
+                showPreviewSheet = false
+            }
+            isPreviewLoading = false
+        }
+    }
+
+    fun submitAnswer(publish: Boolean) {
         if (content.text.isBlank()) {
             userMessages.showShortMessage("内容为空")
             return
@@ -142,61 +156,54 @@ fun WriteAnswerScreen(
         if (isSubmitting) return
         isSubmitting = true
         coroutineScope.launch {
-            if (publish) {
-                runCatching {
-                    val html = compileMdToZhihuHtml(markdown = content.text)
-                    val answerId = ensureAnswerId()
-                    publisher.patchDraft(
-                        questionId = destination.questionId,
-                        answerId = answerId,
-                        html = html,
-                        tocEnabled = tocEnabled,
-                    )
+            runCatching {
+                val html = compileMdToZhihuHtml(markdown = content.text)
+                val answerId = ensureAnswerId()
+                publisher.patchDraft(
+                    questionId = destination.questionId,
+                    answerId = answerId,
+                    html = html,
+                    tocEnabled = tocEnabled,
+                )
+                if (publish) {
                     publisher.publishAnswer(
                         questionId = destination.questionId,
                         answerId = answerId,
                         html = html,
                         tocEnabled = tocEnabled,
                     )
-                }.onSuccess { resultAnswerId ->
+                } else {
+                    null
+                }
+            }.onSuccess { answerId ->
+                if (publish) {
                     userMessages.showShortMessage("发布成功")
-                    navigator.onNavigate(Article(type = ArticleType.Answer, id = resultAnswerId))
-                }.onFailure { e ->
-                    errorDialogMessage = buildErrorDialogMessage("发布失败", e)
-                }
-            } else {
-                runCatching {
-                    val html = compileMdToZhihuHtml(markdown = content.text)
-                    val answerId = ensureAnswerId()
-                    publisher.patchDraft(
-                        questionId = destination.questionId,
-                        answerId = answerId,
-                        html = html,
-                        tocEnabled = tocEnabled,
-                    )
-                }.onSuccess {
+                    navigator.onNavigate(Article(type = ArticleType.Answer, id = answerId ?: return@onSuccess))
+                } else {
                     userMessages.showShortMessage("已保存草稿")
-                }.onFailure { e ->
-                    errorDialogMessage = buildErrorDialogMessage("保存草稿失败", e)
                 }
+            }.onFailure { e ->
+                errorDialogMessage = buildWriteOperationErrorMessage(
+                    title = if (publish) "发布失败" else "保存草稿失败",
+                    throwable = e,
+                )
             }
             isSubmitting = false
         }
     }
 
+    val environment = rememberPaginationEnvironment(false)
     val launchImagePicker = rememberImagePickerLauncher { picked ->
-        if (!publisher.isSupported) {
-            userMessages.showShortMessage("当前平台不支持插入图片")
-            return@rememberImagePickerLauncher
-        }
         if (isSubmitting || isUploadingImage) return@rememberImagePickerLauncher
         isUploadingImage = true
         coroutineScope.launch {
             runCatching {
-                publisher.uploadImage(
-                    bytes = picked.bytes,
-                    mimeType = picked.mimeType,
-                    fileName = picked.fileName,
+                uploadZhihuImage(
+                    environment,
+                    picked.bytes,
+                    picked.mimeType,
+                    picked.fileName,
+                    ZhihuImageUploadSource.Article,
                 )
             }.onSuccess { uploaded ->
                 val title = buildString {
@@ -218,20 +225,19 @@ fun WriteAnswerScreen(
                 if (e is UnknownImageFormatException) {
                     userMessages.showShortMessage(e.message ?: "无法识别图片格式，已取消上传")
                 } else {
-                    errorDialogMessage = buildErrorDialogMessage("插入图片失败", e)
+                    errorDialogMessage = buildWriteOperationErrorMessage("插入图片失败", e)
                 }
             }
             isUploadingImage = false
         }
     }
 
-    LaunchedEffect(destination.questionId, publisher.isSupported) {
-        if (!publisher.isSupported) return@LaunchedEffect
+    LaunchedEffect(destination.questionId) {
         isDetecting = true
         existingAnswerId = runCatching {
             publisher.findMyAnswerId(destination.questionId)
         }.onFailure { e ->
-            errorDialogMessage = buildErrorDialogMessage("检测已有回答失败", e)
+            errorDialogMessage = buildWriteOperationErrorMessage("检测已有回答失败", e)
         }.getOrNull()
         isDetecting = false
 
@@ -246,7 +252,7 @@ fun WriteAnswerScreen(
                 content = TextFieldValue(zhihuHtmlToMarkdown(editing.html))
             }
         }.onFailure { e ->
-            errorDialogMessage = buildErrorDialogMessage("加载已有回答失败", e)
+            errorDialogMessage = buildWriteOperationErrorMessage("加载已有回答失败", e)
         }
         isLoadingExistingAnswer = false
     }
@@ -272,15 +278,13 @@ fun WriteAnswerScreen(
                 actions = {
                     IconButton(
                         onClick = { showSettingsSheet = true },
-                        enabled = publisher.isSupported && !isSubmitting,
+                        enabled = !isSubmitting,
                     ) {
                         Icon(Icons.Default.Settings, contentDescription = "回答设置")
                     }
                     Button(
-                        onClick = {
-                            submit(publish = true)
-                        },
-                        enabled = publisher.isSupported && !isSubmitting,
+                        onClick = { submitAnswer(publish = true) },
+                        enabled = !isSubmitting && !isUploadingImage,
                     ) {
                         if (isSubmitting) {
                             CircularProgressIndicator(
@@ -295,187 +299,38 @@ fun WriteAnswerScreen(
             )
         },
         floatingActionButton = {
-            if (publisher.isSupported) {
-                val imageEnabled = launchImagePicker != null && !isSubmitting && !isUploadingImage
-                val saveEnabled = !isSubmitting
-                val previewEnabled = !isSubmitting && content.text.isNotBlank()
-                Column(
-                    modifier =
-                        Modifier
-                            .imePadding()
-                            .padding(bottom = 72.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            if (!previewEnabled) return@ExtendedFloatingActionButton
-                            val useWebView = settings.getBoolean(ARTICLE_USE_WEBVIEW_PREFERENCE_KEY, false)
-                            val markdownSnapshot = content.text
-                            coroutineScope.launch {
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                yield()
-                                previewUseWebView = useWebView
-                                previewMarkdown = markdownSnapshot
-                                previewHtml = null
-                                showPreviewSheet = true
-                                if (!useWebView) {
-                                    isPreviewLoading = false
-                                    return@launch
-                                }
-                                isPreviewLoading = true
-                                runCatching {
-                                    compileMdToZhihuHtml(
-                                        markdown = markdownSnapshot,
-                                    )
-                                }.onSuccess { html ->
-                                    previewHtml = html
-                                }.onFailure { e ->
-                                    errorDialogMessage = buildErrorDialogMessage("生成预览失败", e)
-                                    showPreviewSheet = false
-                                }
-                                isPreviewLoading = false
-                            }
-                        },
-                        containerColor =
-                            if (previewEnabled) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                        contentColor =
-                            if (previewEnabled) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        modifier = Modifier.testTag("WriteAnswerFabPreview"),
-                        icon = {
-                            Icon(Icons.Filled.Visibility, contentDescription = "预览")
-                        },
-                        text = {
-                            Text("预览")
-                        },
-                    )
-                    if (launchImagePicker != null) {
-                        ExtendedFloatingActionButton(
-                            onClick = { if (imageEnabled) launchImagePicker() },
-                            containerColor =
-                                if (imageEnabled) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                },
-                            contentColor =
-                                if (imageEnabled) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            modifier = Modifier.testTag("WriteAnswerFabImage"),
-                            icon = {
-                                if (isUploadingImage) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Icon(Icons.Filled.Image, contentDescription = "插入图片")
-                                }
-                            },
-                            text = {
-                                Text("图片")
-                            },
-                        )
-                    }
-                    ExtendedFloatingActionButton(
-                        onClick = { if (saveEnabled) submit(publish = false) },
-                        containerColor =
-                            if (saveEnabled) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                        contentColor =
-                            if (saveEnabled) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        modifier = Modifier.testTag("WriteAnswerFabSave"),
-                        icon = {
-                            Icon(Icons.Filled.Save, contentDescription = "保存草稿")
-                        },
-                        text = {
-                            Text("草稿")
-                        },
-                    )
-                }
-            }
+            WriteContentFabColumn(
+                previewEnabled = !isSubmitting && content.text.isNotBlank(),
+                imageEnabled = launchImagePicker != null && !isSubmitting && !isUploadingImage,
+                saveEnabled = !isSubmitting,
+                showImageButton = launchImagePicker != null,
+                isUploadingImage = isUploadingImage,
+                previewTag = WRITE_ANSWER_FAB_PREVIEW_TAG,
+                imageTag = WRITE_ANSWER_FAB_IMAGE_TAG,
+                saveTag = WRITE_ANSWER_FAB_SAVE_TAG,
+                onPreview = ::showPreview,
+                onImage = { launchImagePicker?.invoke() },
+                onSave = { submitAnswer(publish = false) },
+            )
         },
     ) { innerPadding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background)
-                .imePadding()
-                .padding(horizontal = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .background(MaterialTheme.colorScheme.background)
+                    .imePadding()
+                    .padding(horizontal = 16.dp),
         ) {
-            if (!publisher.isSupported) {
-                Text(
-                    text = "当前平台暂不支持发布/编辑回答",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
-                )
-            } else {
-                BasicTextField(
-                    value = content,
-                    onValueChange = { newValue -> content = newValue },
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .testTag(WRITE_ANSWER_CONTENT_TAG),
-                    enabled = !isSubmitting,
-                    textStyle =
-                        TextStyle(
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontSize = 17.sp,
-                            lineHeight = 26.sp,
-                        ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    decorationBox = { innerTextField ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(editorScrollState)
-                                    .padding(top = 16.dp, bottom = 160.dp),
-                        ) {
-                            if (content.text.isEmpty()) {
-                                Text(
-                                    text = "请输入图文回答内容……",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            innerTextField()
-                        }
-                    },
-                )
-                MarkdownShortcutToolbar(
-                    onApplyShortcut = { shortcut ->
-                        content = content.applyMarkdownShortcut(shortcut)
-                    },
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .offset(y = 10.dp),
-                    enabled = !isSubmitting,
-                )
-            }
+            WriteContentMarkdownEditor(
+                value = content,
+                onValueChange = { newValue -> content = newValue },
+                placeholder = "请输入图文回答内容……",
+                contentTag = WRITE_ANSWER_CONTENT_TAG,
+                enabled = !isSubmitting,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 
@@ -511,7 +366,7 @@ fun WriteAnswerScreen(
     }
 
     if (showPreviewSheet) {
-        WriteAnswerPreviewSheet(
+        WriteContentPreviewSheet(
             sheetState = previewSheetState,
             useWebView = previewUseWebView,
             isLoading = isPreviewLoading,
@@ -524,85 +379,12 @@ fun WriteAnswerScreen(
         )
     }
 
-    val dialogMessage = errorDialogMessage
-    if (dialogMessage != null) {
-        AlertDialog(
-            onDismissRequest = { errorDialogMessage = null },
-            title = { Text("操作失败") },
-            text = {
-                Text(
-                    text = dialogMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
-            confirmButton = {
-                Button(onClick = { errorDialogMessage = null }) {
-                    Text("确定")
-                }
-            },
-            dismissButton = {
-                FilledTonalButton(
-                    onClick = {
-                        copyToClipboard("write-answer-error", dialogMessage)
-                        userMessages.showShortMessage("已复制错误信息")
-                    },
-                ) {
-                    Text("复制")
-                }
-            },
-        )
-    }
-}
-
-private fun buildErrorDialogMessage(
-    title: String,
-    throwable: Throwable,
-): String {
-    var httpStatusException: HttpStatusException? = null
-    val chain = buildList {
-        var current: Throwable? = throwable
-        while (current != null) {
-            if (httpStatusException == null && current is HttpStatusException) {
-                httpStatusException = current
-            }
-            add("${current::class.qualifiedName}: ${current.message.orEmpty()}")
-            current = current.cause
-        }
-    }
-    return buildString {
-        append(title).append('\n')
-        append('\n')
-        chain.forEachIndexed { index, item ->
-            append("#")
-                .append(index + 1)
-                .append(' ')
-                .append(item)
-                .append('\n')
-        }
-        if (httpStatusException != null) {
-            append('\n')
-            append("HTTP 状态: ")
-                .append(httpStatusException.status.value)
-                .append(' ')
-                .append(httpStatusException.status.description)
-                .append('\n')
-            append("请求地址: ")
-                .append(httpStatusException.requestUrl)
-                .append('\n')
-            if (httpStatusException.bodyText.isNotBlank()) {
-                append('\n')
-                append("响应体:\n")
-                append(httpStatusException.bodyText.trim())
-                    .append('\n')
-            }
-            httpStatusException.dumpedCurlRequest
-                ?.takeIf { it.isNotBlank() }
-                ?.let { curl ->
-                    append('\n')
-                    append("请求复现:\n")
-                    append(curl.trim())
-                        .append('\n')
-                }
-        }
-    }.trim()
+    WriteOperationErrorDialog(
+        message = errorDialogMessage,
+        onDismissRequest = { errorDialogMessage = null },
+        onCopy = { message ->
+            copyToClipboard("write-answer-error", message)
+            userMessages.showShortMessage("已复制错误信息")
+        },
+    )
 }

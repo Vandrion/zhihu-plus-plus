@@ -179,18 +179,21 @@ fun QuestionScreen(
     val paginationEnvironment = rememberPaginationEnvironment(allowGuestAccess = false)
     val answerSwitchState = sharedArticleAnswerSwitchState
     val listState = rememberLazyListState()
-    var questionContent by remember(question.questionId) { mutableStateOf("") }
-    var answerCount by remember(question.questionId) { mutableIntStateOf(0) }
-    var visitCount by remember(question.questionId) { mutableIntStateOf(0) }
-    var commentCount by remember(question.questionId) { mutableIntStateOf(0) }
-    var followerCount by remember(question.questionId) { mutableIntStateOf(0) }
-    var title by remember(question.questionId, question.title) { mutableStateOf(question.title) }
+    // 上游 #788：详情缓存进 ViewModel（随 ViewModelStore 跨导航存活），
+    // 从回答返回时本地状态从缓存水合且不再重载，避免浏览位置错位。
+    val cachedQuestionDetail = viewModel.questionDetail
+    var questionContent by remember(question.questionId) { mutableStateOf(cachedQuestionDetail?.detail ?: "") }
+    var answerCount by remember(question.questionId) { mutableIntStateOf(cachedQuestionDetail?.answerCount ?: 0) }
+    var visitCount by remember(question.questionId) { mutableIntStateOf(cachedQuestionDetail?.visitCount ?: 0) }
+    var commentCount by remember(question.questionId) { mutableIntStateOf(cachedQuestionDetail?.commentCount ?: 0) }
+    var followerCount by remember(question.questionId) { mutableIntStateOf(cachedQuestionDetail?.followerCount ?: 0) }
+    var title by remember(question.questionId, question.title) { mutableStateOf(cachedQuestionDetail?.title ?: question.title) }
     var showComments by rememberSaveable(question.questionId) { mutableStateOf(false) }
-    var isFollowing by remember(question.questionId) { mutableStateOf(false) }
+    var isFollowing by remember(question.questionId) { mutableStateOf(cachedQuestionDetail?.relationship?.isFollowing ?: false) }
     var showShareDialog by remember { mutableStateOf(false) }
     val userMessages = rememberUserMessageSink()
     var isQuestionDetailExpanded by rememberSaveable(question.questionId) { mutableStateOf(false) }
-    var topics by remember(question.questionId) { mutableStateOf(emptyList<DataHolder.Topic>()) }
+    var topics by remember(question.questionId) { mutableStateOf(cachedQuestionDetail?.topics ?: emptyList<DataHolder.Topic>()) }
     val scope = rememberCoroutineScope()
     val questionContentPreview = remember(questionContent) {
         val document = Ksoup.parse(questionContent)
@@ -215,9 +218,11 @@ fun QuestionScreen(
         if (viewModel.displayItems.isEmpty()) {
             launch { viewModel.refresh(paginationEnvironment) }
         }
+        if (viewModel.questionDetail != null) return@LaunchedEffect
         try {
             val questionData = loadQuestion(paginationEnvironment, question)
             if (questionData != null) {
+                viewModel.questionDetail = questionData
                 questionContent = questionData.detail
                 title = questionData.title
                 answerCount = questionData.answerCount

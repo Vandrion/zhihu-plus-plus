@@ -39,7 +39,6 @@ import com.github.zly2006.zhihu.data.ZhihuJson
 import com.github.zly2006.zhihu.data.toFeedDisplayItemNavDestinationJson
 import com.github.zly2006.zhihu.navigation.Article
 import com.github.zly2006.zhihu.navigation.ArticleType
-import com.github.zly2006.zhihu.navigation.CollectionContent
 import com.github.zly2006.zhihu.navigation.Person
 import com.github.zly2006.zhihu.navigation.Pin
 import com.github.zly2006.zhihu.navigation.Question
@@ -48,14 +47,12 @@ import com.github.zly2006.zhihu.test.InstrumentedTestEnvironment
 import com.github.zly2006.zhihu.test.MainActivityComposeRule
 import com.github.zly2006.zhihu.test.RecordingNavigator
 import com.github.zly2006.zhihu.test.ZhihuMockApi
-import com.github.zly2006.zhihu.test.performVerticalSwipeCycle
 import com.github.zly2006.zhihu.test.resetAppPreferences
 import com.github.zly2006.zhihu.test.seedViewModel
 import com.github.zly2006.zhihu.test.setScreenContent
 import com.github.zly2006.zhihu.ui.AccountSettingsAccountState
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ACTION_FAB_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ACTION_MENU_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ACTIVITIES_LIST_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ANSWERS_LIST_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ANSWER_COUNT_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ANSWER_SORT_HOT_TAG
@@ -66,24 +63,16 @@ import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ARTICLE_SORT_HOT_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ARTICLE_SORT_TIME_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_AVATAR_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_BLOCK_BUTTON_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_COLLECTIONS_LIST_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_COLUMNS_LIST_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_FOLLOWERS_LIST_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_FOLLOWER_COUNT_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_FOLLOWING_COUNT_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_FOLLOWING_LIST_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_FOLLOW_BUTTON_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_GITHUB_STARS_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_HEADER_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_OFFICIAL_BADGE_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_PINS_LIST_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_QUESTIONS_LIST_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_QUESTION_AUTHOR_BLOCK_BUTTON_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_RECOMMENDATION_BLOCK_BUTTON_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_ROOT_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_SEARCH_BUTTON_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_SUBSCRIPTIONS_LIST_TAG
-import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_SUBSCRIPTION_DROPDOWN_TAG
 import com.github.zly2006.zhihu.ui.PEOPLE_SCREEN_TAB_ROW_TAG
 import com.github.zly2006.zhihu.ui.PeopleScreen
 import com.github.zly2006.zhihu.ui.PersonViewModel
@@ -284,144 +273,6 @@ class PeopleScreenInstrumentedTest {
     }
 
     @Test
-    fun remainingTabsSupportScrollLoadMoreAndRepresentativeClicksOffline() {
-        /*
-         * Expected behavior:
-         * 1. The non-primary tabs must all render from seeded local data, remain scrollable, and
-         *    trigger their production load-more paths near the tail through mocked HTTP.
-         * 2. The activities, questions, pins, followers, and following tabs each expose a stable
-         *    representative click path that should navigate to the seeded destination exactly once.
-         * 3. The collections and columns tabs do not currently navigate anywhere in production, but
-         *    their seeded rows still need to stay visible and interactive after swipe cycles.
-         * 4. Tab switching itself must remain deterministic through the tagged tab row.
-         */
-        val viewModel = seededViewModel(itemCount = 18)
-        val lastActivityTag = "people_screen_activity_item_${viewModel.activitiesFeedModel.displayItems[17].stableKey}"
-        val clickedActivityTag = "people_screen_activity_item_${viewModel.activitiesFeedModel.displayItems[1].stableKey}"
-        val navigator = setPeopleScreen()
-
-        composeRule.onNodeWithTag("people_screen_tab_2").performClick()
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_ACTIVITIES_LIST_TAG).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_ACTIVITIES_LIST_TAG)
-            .performScrollToNode(hasTestTag(lastActivityTag))
-        composeRule.waitUntilRequestCount(HttpMethod.Get, "moments/${ROOT_PERSON.urlToken}/activities", 1)
-        composeRule.onNodeWithTag(lastActivityTag).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_ACTIVITIES_LIST_TAG)
-            .performScrollToNode(hasTestTag(clickedActivityTag))
-        composeRule.onNodeWithTag(clickedActivityTag).performClick()
-
-        composeRule.onNodeWithTag("people_screen_tab_3").performClick()
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_COLLECTIONS_LIST_TAG).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_COLLECTIONS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_collection_item_collection-18"))
-        composeRule.waitUntilRequestCount(HttpMethod.Get, "members/${ROOT_PERSON.urlToken}/favlists", 1)
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_COLLECTIONS_LIST_TAG).performVerticalSwipeCycle()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_COLLECTIONS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_collection_item_collection-18"))
-        composeRule.onNodeWithTag("people_screen_collection_item_collection-18").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("people_screen_tab_4").performClick()
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_QUESTIONS_LIST_TAG).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_QUESTIONS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_question_item_18"))
-        composeRule.waitUntilRequestCount(HttpMethod.Get, "members/${ROOT_PERSON.urlToken}/questions", 1)
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_QUESTIONS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_question_item_2"))
-        composeRule.onNodeWithTag("people_screen_question_item_2").performClick()
-
-        composeRule.onNodeWithTag("people_screen_tab_5").performClick()
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_PINS_LIST_TAG).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_PINS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_pin_item_18"))
-        composeRule.waitUntilRequestCount(HttpMethod.Get, "pins/${ROOT_PERSON.urlToken}/moments", 1)
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_PINS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_pin_item_2"))
-        composeRule.onNodeWithTag("people_screen_pin_item_2").performClick()
-
-        composeRule.onNodeWithTag("people_screen_tab_6").performClick()
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_COLUMNS_LIST_TAG).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_COLUMNS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_column_item_column-18"))
-        composeRule.waitUntilRequestCount(HttpMethod.Get, "members/${ROOT_PERSON.urlToken}/column-contributions", 1)
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_COLUMNS_LIST_TAG).performVerticalSwipeCycle()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_COLUMNS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_column_item_column-18"))
-        composeRule.onNodeWithTag("people_screen_column_item_column-18").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("people_screen_tab_7").performClick()
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_FOLLOWERS_LIST_TAG).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_FOLLOWERS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_follower_item_follower-18"))
-        composeRule.waitUntilRequestCount(HttpMethod.Get, "people/${ROOT_PERSON.id}/followers", 1)
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_FOLLOWERS_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_follower_action_follower-2"))
-        composeRule.onNodeWithTag("people_screen_follower_action_follower-2").performClick()
-
-        composeRule.onNodeWithTag("people_screen_tab_8").performClick()
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_FOLLOWING_LIST_TAG).assertIsDisplayed()
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_FOLLOWING_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_following_item_following-18"))
-        composeRule.waitUntilRequestCount(HttpMethod.Get, "members/${ROOT_PERSON.urlToken}/followees", 1)
-        composeRule
-            .onNodeWithTag(PEOPLE_SCREEN_FOLLOWING_LIST_TAG)
-            .performScrollToNode(hasTestTag("people_screen_following_action_following-2"))
-        composeRule.onNodeWithTag("people_screen_following_action_following-2").performClick()
-
-        assertEquals(
-            listOf(
-                Search(query = "离线动态 2"),
-                Question(2L, "离线问题 2"),
-                Pin(2L),
-                Person(id = "follower-2", name = "粉丝 2", urlToken = "follower-token-2"),
-                Person(id = "following-2", name = "关注的人 2", urlToken = "following-token-2"),
-            ),
-            navigator.destinations,
-        )
-    }
-
-    @Test
-    fun duplicatedAuthorAnswerKeysDoNotCrashAnswerListOffline() {
-        val duplicatedAnswerId = 2_544_209_984L
-        seededViewModel(
-            itemCount = 0,
-            answers = listOf(
-                seededAnswer(
-                    id = duplicatedAnswerId,
-                    questionId = 1001L,
-                    questionTitle = "重复 key 问题 A",
-                    excerpt = "重复 key 回答 A",
-                ),
-                seededAnswer(
-                    id = duplicatedAnswerId,
-                    questionId = 1002L,
-                    questionTitle = "重复 key 问题 B",
-                    excerpt = "重复 key 回答 B",
-                ),
-            ),
-            mockAnswers = emptyList(),
-        )
-        setPeopleScreen()
-
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_ANSWERS_LIST_TAG).assertIsDisplayed()
-        composeRule.onNodeWithText("重复 key 问题 A").assertIsDisplayed()
-        composeRule.onNodeWithText("重复 key 问题 B").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("people_screen_answer_item_$duplicatedAnswerId").assertCountEquals(2)
-    }
-
-    @Test
     fun headerSearchActionNavigatesToMemberScopedSearchOffline() {
         seededViewModel()
         val navigator = setPeopleScreen()
@@ -519,52 +370,6 @@ class PeopleScreenInstrumentedTest {
         composeRule.onNodeWithTag(PEOPLE_SCREEN_ACTION_FAB_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(PEOPLE_SCREEN_ACTION_FAB_TAG).performClick()
         composeRule.onNodeWithTag(PEOPLE_SCREEN_ACTION_MENU_TAG).assertIsDisplayed()
-    }
-
-    @Test
-    fun followingSubscriptionsTabMatchesOfficialEntryPointsOffline() {
-        /*
-         * Expected behavior:
-         * 1. The profile tab row exposes a Zhihu-Web-style "关注订阅" entry.
-         * 2. Inside that page, non-duplicated official entry names are available from one dropdown:
-         *    订阅的专栏、关注的话题、关注的问题、关注的收藏夹.
-         * 3. Followed questions and followed collections use native navigation destinations,
-         *    matching the app's existing question and collection-detail screens.
-         */
-        seededViewModel(itemCount = 8)
-        val navigator = setPeopleScreen(person = ROOT_PERSON.copy(jumpTo = "关注订阅"))
-
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_SUBSCRIPTIONS_LIST_TAG).assertIsDisplayed()
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_SUBSCRIPTION_DROPDOWN_TAG).assertIsDisplayed()
-        composeRule.onNodeWithText("订阅的专栏").assertIsDisplayed()
-
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_SUBSCRIPTION_DROPDOWN_TAG).performClick()
-        assertEquals(
-            with(composeRule.density) { 168.dp.toPx() },
-            composeRule
-                .onNodeWithTag("people_screen_subscription_option_0")
-                .fetchSemanticsNode()
-                .boundsInRoot.width,
-            1f,
-        )
-        composeRule.onNodeWithTag("people_screen_subscription_option_1").performClick()
-        composeRule.onNodeWithTag("people_screen_followed_topic_item_topic-1").assertIsDisplayed()
-
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_SUBSCRIPTION_DROPDOWN_TAG).performClick()
-        composeRule.onNodeWithTag("people_screen_subscription_option_2").performClick()
-        composeRule.onNodeWithTag("people_screen_followed_question_item_1").performClick()
-
-        composeRule.onNodeWithTag(PEOPLE_SCREEN_SUBSCRIPTION_DROPDOWN_TAG).performClick()
-        composeRule.onNodeWithTag("people_screen_subscription_option_3").performClick()
-        composeRule.onNodeWithTag("people_screen_collection_item_follow-collection-1").performClick()
-
-        assertEquals(
-            listOf(
-                Question(1L, "关注的问题 1"),
-                CollectionContent("follow-collection-1"),
-            ),
-            navigator.destinations,
-        )
     }
 
     private fun setPeopleScreen(

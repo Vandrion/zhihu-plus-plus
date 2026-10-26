@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -192,6 +193,9 @@ fun AccountSettingScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        // 调用方传入的 innerPadding 已包含状态栏 inset；这里不再重复计入，
+        // 否则头部坐标会比个人主页展开态低一个状态栏高度，共享元素转场时头像会产生竖向跳动。
+        contentWindowInsets = WindowInsets(0.dp),
     ) { padding ->
         Column(
             modifier = Modifier
@@ -219,7 +223,9 @@ fun AccountSettingScreen(
                 Row(
                     Modifier
                         .testTag(ACCOUNT_SETTINGS_PROFILE_HEADER_TAG)
-                        .padding(16.dp, 0.dp, 16.dp, 16.dp)
+                        // 与 PeopleScreen 展开态 TopAppBar 内头像坐标对齐（左 24dp、顶 27dp），
+                        // 转场时头像完全静止；数值为实机测量值（状态栏 142px/54dp 环境）。
+                        .padding(start = 24.dp, top = 27.dp, end = 16.dp, bottom = 16.dp)
                         .clickable {
                             navigator.onNavigate(
                                 Person(
@@ -235,15 +241,18 @@ fun AccountSettingScreen(
                         model = data.avatarUrl,
                         contentDescription = "头像",
                         modifier = Modifier
-                            .size(64.dp)
+                            .sharedTransitionElement(key = "personAvatar-${data.id}", sharedContent = true)
+                            .size(72.dp)
                             .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                             .clip(CircleShape),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(16.dp))
                     Text(
                         text = data.username,
-                        style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.testTag(ACCOUNT_SETTINGS_PROFILE_NAME_TAG),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier
+                            .testTag(ACCOUNT_SETTINGS_PROFILE_NAME_TAG)
+                            .sharedTransitionElement(key = "personName-${data.id}"),
                     )
                     Spacer(Modifier.weight(1f))
                     if (launchQrScanner != null) {

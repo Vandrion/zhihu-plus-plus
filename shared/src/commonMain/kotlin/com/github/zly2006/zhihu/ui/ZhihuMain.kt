@@ -19,8 +19,12 @@ package com.github.zly2006.zhihu.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -189,6 +193,50 @@ internal val LocalReadingPlayerOverlayPadding = staticCompositionLocalOf { 0.dp 
 internal val LocalArticleNavController = staticCompositionLocalOf<NavHostController?> { null }
 
 /**
+ * 共享元素转场作用域，由主 NavHost 外层的 SharedTransitionLayout 提供。
+ * 未包裹在其中的内容（如独立窗口弹层）读到 null，共享元素修饰符据此降级为普通渲染。
+ */
+internal val LocalSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
+
+/**
+ * 当前导航 destination 的进入/退出动画作用域，共享元素修饰符需要它参与页面转场。
+ * 不在导航 destination 直接内容中时为 null。
+ */
+internal val LocalNavAnimatedVisibilityScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/**
+ * 共享元素转场的安全包装：转场作用域可用时为元素附加 sharedElement/sharedBounds，使其在页面导航转场中平滑衔接；
+ * 作用域缺失（独立窗口弹层、非导航内容）时原样返回，不参与转场。
+ *
+ * [sharedContent] 为 true 时按"两端渲染同一内容"使用 sharedElement（如头像，两端同图同尺寸）；
+ * 否则使用 sharedBounds（两端排版不同、仅边界衔接，如账号名）。
+ * 注意放在 `.size(...)` 之前，让转场边界精确等于元素自身的视觉边界。
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+internal fun Modifier.sharedTransitionElement(key: String, sharedContent: Boolean = false): Modifier {
+    val sharedScope = LocalSharedTransitionScope.current
+    val animScope = LocalNavAnimatedVisibilityScope.current
+    if (sharedScope == null || animScope == null) {
+        return this
+    }
+    val transitionModifier = with(sharedScope) {
+        if (sharedContent) {
+            Modifier.sharedElement(
+                rememberSharedContentState(key),
+                animatedVisibilityScope = animScope,
+            )
+        } else {
+            Modifier.sharedBounds(
+                rememberSharedContentState(key),
+                animatedVisibilityScope = animScope,
+            )
+        }
+    }
+    return then(transitionModifier)
+}
+
+/**
  * Zhihu++ 的共享应用主壳。
  *
  * 这个 composable 是顶层体验的唯一所有者：渲染可配置底部导航栏，承载横向主 tab pager，向子页面提供 [LocalNavigator]，
@@ -205,7 +253,7 @@ internal val LocalArticleNavController = staticCompositionLocalOf<NavHostControl
  * @param navigate 平台主导航入口，负责处理顶层 tab 与外部导航。
  * @param navigateContent 指定内容 NavHost 的导航入口；大屏列表/详情布局通过它打开右侧内容。
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Suppress("RestrictedApi")
 @Composable
 fun ZhihuMain(
@@ -674,195 +722,203 @@ fun ZhihuMain(
                         LocalReadingPlayerOverlayOffsetState provides readingPlayerOverlayOffsetState,
                         LocalSelectedContentDestination provides selectedContentDestination,
                     ) {
-                        NavHost(
-                            navController,
-                            modifier = Modifier.pointerInput(Unit) {
-                                while (true) {
-                                    awaitPointerEventScope {
-                                        awaitFirstDown(
-                                            requireUnconsumed = false,
-                                            pass = PointerEventPass.Initial,
+                        SharedTransitionLayout {
+                            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                                NavHost(
+                                    navController,
+                                    modifier = Modifier.pointerInput(Unit) {
+                                        while (true) {
+                                            awaitPointerEventScope {
+                                                awaitFirstDown(
+                                                    requireUnconsumed = false,
+                                                    pass = PointerEventPass.Initial,
+                                                )
+                                                while (
+                                                    awaitPointerEvent(PointerEventPass.Final)
+                                                        .changes
+                                                        .any { it.pressed }
+                                                ) {
+                                                    // 等手势完成后再重组，避免取消同一次背景点击或滚动。
+                                                }
+                                            }
+                                            if (shouldCompactPlayerOnBackgroundInteraction) {
+                                                delay(100)
+                                                isReadingPlayerExpandedByUser = false
+                                            }
+                                        }
+                                    },
+                                    startDestination = MainTabs,
+                                    enterTransition = {
+                                        slideInHorizontally(
+                                            animationSpec = tween(
+                                                durationMillis = 220,
+                                                easing = LinearOutSlowInEasing,
+                                            ),
+                                        ) { it / 4 } + fadeIn(
+                                            animationSpec = tween(
+                                                durationMillis = 160,
+                                                easing = LinearOutSlowInEasing,
+                                            ),
                                         )
-                                        while (
-                                            awaitPointerEvent(PointerEventPass.Final)
-                                                .changes
-                                                .any { it.pressed }
-                                        ) {
-                                            // 等手势完成后再重组，避免取消同一次背景点击或滚动。
+                                    },
+                                    exitTransition = {
+                                        ExitTransition.None
+                                    },
+                                    popEnterTransition = {
+                                        slideInHorizontally(
+                                            animationSpec = tween(
+                                                durationMillis = 220,
+                                                easing = LinearOutSlowInEasing,
+                                            ),
+                                        ) { -it / 4 } + fadeIn(
+                                            animationSpec = tween(
+                                                durationMillis = 160,
+                                                easing = LinearOutSlowInEasing,
+                                            ),
+                                        )
+                                    },
+                                    popExitTransition = {
+                                        ExitTransition.None
+                                    },
+                                ) {
+                                    composable<MainTabs> {
+                                        CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+                                            MainTabsPager(
+                                                pagerState = mainPagerState,
+                                                pages = mainTabPages,
+                                                scrollToTopTrigger = scrollToTopTrigger,
+                                                innerPadding = innerPadding,
+                                                collectionDirectBrowseEnabled = collectionDirectBrowseEnabled,
+                                                showHomeTopActions = showHomeTopActions,
+                                            )
                                         }
                                     }
-                                    if (shouldCompactPlayerOnBackgroundInteraction) {
-                                        delay(100)
-                                        isReadingPlayerExpandedByUser = false
+                                    composable<Login> {
+                                        LoginScreen(
+                                            onLoginComplete = { navController.popBackStack() },
+                                            onOpenTelemetrySettings = {
+                                                navController.navigate(Account.SystemAndUpdateSettings("allowTelemetry"))
+                                            },
+                                        )
+                                    }
+                                    composable<Question> { navEntry ->
+                                        val question: Question = navEntry.toRoute()
+                                        QuestionScreen(question)
+                                    }
+                                    composable<Topic> { navEntry ->
+                                        TopicScreen(navEntry.toRoute())
+                                    }
+                                    composable<WriteAnswer> { navEntry ->
+                                        val args: WriteAnswer = navEntry.toRoute()
+                                        WriteAnswerScreen(args)
+                                    }
+                                    composable<WritePin> { navEntry ->
+                                        WritePinScreen(navEntry.toRoute())
+                                    }
+                                    composable<Article>(
+                                        typeMap = mapOf(typeOf<ArticleType>() to ArticleTypeNavType),
+                                        enterTransition = articleEnterTransition,
+                                        exitTransition = articleExitTransition,
+                                    ) { navEntry ->
+                                        val article: Article = navEntry.toRoute()
+                                        // 启用自适应导航时由 effect 转交详情栈，不创建会抢先消费一次性交接数据的临时页面。
+                                        if (!enableLandscapeListDetail) articleContent(article, navEntry)
+                                    }
+                                    composable<HotList> {
+                                        HotListScreen(innerPadding)
+                                    }
+                                    composable<Follow> {
+                                        FollowScreen(
+                                            scrollToTopTrigger = scrollToTopTrigger,
+                                            innerPadding = innerPadding,
+                                            parentPagerState = mainPagerState,
+                                        )
+                                    }
+                                    composable<Daily> {
+                                        DailyScreen()
+                                    }
+                                    composable<History> {
+                                        LegacyLocalHistoryScreen(innerPadding)
+                                    }
+                                    composable<OnlineHistory> {
+                                        OnlineHistoryScreen()
+                                    }
+                                    composable<Account> {
+                                        AccountSettingScreen(innerPadding)
+                                    }
+                                    composable<Search>(
+                                        enterTransition = {
+                                            if (initialState.destination.hasRoute<Search>()) {
+                                                EnterTransition.None
+                                            } else {
+                                                fadeIn(animationSpec = tween(durationMillis = 240)) +
+                                                    slideInVertically(animationSpec = tween(durationMillis = 280)) { it / 16 } +
+                                                    scaleIn(
+                                                        animationSpec = tween(durationMillis = 280),
+                                                        initialScale = 0.985f,
+                                                    )
+                                            }
+                                        },
+                                        popExitTransition = {
+                                            if (targetState.destination.hasRoute<Search>()) {
+                                                ExitTransition.None
+                                            } else {
+                                                fadeOut(animationSpec = tween(durationMillis = 180)) +
+                                                    slideOutVertically(animationSpec = tween(durationMillis = 220)) { it / 20 } +
+                                                    scaleOut(
+                                                        animationSpec = tween(durationMillis = 220),
+                                                        targetScale = 0.985f,
+                                                    )
+                                            }
+                                        },
+                                    ) { navEntry ->
+                                        val search: Search = navEntry.toRoute()
+                                        SearchScreen(search)
+                                    }
+                                    composable<Collections> { navEntry ->
+                                        val data: Collections = navEntry.toRoute()
+                                        CollectionScreen(
+                                            urlToken = data.userToken,
+                                            contentPadding = innerPadding,
+                                        )
+                                    }
+                                    composable<CollectionContent> { navEntry ->
+                                        val content: CollectionContent = navEntry.toRoute()
+                                        CollectionContentScreen(content.collectionId)
+                                    }
+                                    composable<Person> { navEntry ->
+                                        val person: Person = navEntry.toRoute()
+                                        CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+                                            PeopleScreen(person)
+                                        }
+                                    }
+                                    composable<Pin> { navEntry ->
+                                        val pin: Pin = navEntry.toRoute()
+                                        if (!enableLandscapeListDetail) PinScreen(pin)
+                                    }
+                                    accountSettings(reloadBottomBarPreferences, blocklistSettingsNlpContent)
+                                    composable<Notification> {
+                                        NotificationScreen()
+                                    }
+                                    composable<Notification.Entry> { navEntry ->
+                                        val entry: Notification.Entry = navEntry.toRoute()
+                                        NotificationTimelineScreen(entry.entryName, entry.title)
+                                    }
+                                    composable<Notification.Invitations> {
+                                        NotificationTimelineScreen("invite", "邀请回答")
+                                    }
+                                    composable<Notification.Message> { navEntry ->
+                                        PrivateMessageScreen(navEntry.toRoute())
+                                    }
+                                    composable<Notification.NotificationSettings> { navEntry ->
+                                        NotificationSettingsScreen(
+                                            setting = navEntry.toRoute<Notification.NotificationSettings>().setting,
+                                        )
+                                    }
+                                    composable<SentenceSimilarityTest> {
+                                        sentenceSimilarityContent()
                                     }
                                 }
-                            },
-                            startDestination = MainTabs,
-                            enterTransition = {
-                                slideInHorizontally(
-                                    animationSpec = tween(
-                                        durationMillis = 220,
-                                        easing = LinearOutSlowInEasing,
-                                    ),
-                                ) { it / 4 } + fadeIn(
-                                    animationSpec = tween(
-                                        durationMillis = 160,
-                                        easing = LinearOutSlowInEasing,
-                                    ),
-                                )
-                            },
-                            exitTransition = {
-                                ExitTransition.None
-                            },
-                            popEnterTransition = {
-                                slideInHorizontally(
-                                    animationSpec = tween(
-                                        durationMillis = 220,
-                                        easing = LinearOutSlowInEasing,
-                                    ),
-                                ) { -it / 4 } + fadeIn(
-                                    animationSpec = tween(
-                                        durationMillis = 160,
-                                        easing = LinearOutSlowInEasing,
-                                    ),
-                                )
-                            },
-                            popExitTransition = {
-                                ExitTransition.None
-                            },
-                        ) {
-                            composable<MainTabs> {
-                                MainTabsPager(
-                                    pagerState = mainPagerState,
-                                    pages = mainTabPages,
-                                    scrollToTopTrigger = scrollToTopTrigger,
-                                    innerPadding = innerPadding,
-                                    collectionDirectBrowseEnabled = collectionDirectBrowseEnabled,
-                                    showHomeTopActions = showHomeTopActions,
-                                )
-                            }
-                            composable<Login> {
-                                LoginScreen(
-                                    onLoginComplete = { navController.popBackStack() },
-                                    onOpenTelemetrySettings = {
-                                        navController.navigate(Account.SystemAndUpdateSettings("allowTelemetry"))
-                                    },
-                                )
-                            }
-                            composable<Question> { navEntry ->
-                                val question: Question = navEntry.toRoute()
-                                QuestionScreen(question)
-                            }
-                            composable<Topic> { navEntry ->
-                                TopicScreen(navEntry.toRoute())
-                            }
-                            composable<WriteAnswer> { navEntry ->
-                                val args: WriteAnswer = navEntry.toRoute()
-                                WriteAnswerScreen(args)
-                            }
-                            composable<WritePin> { navEntry ->
-                                WritePinScreen(navEntry.toRoute())
-                            }
-                            composable<Article>(
-                                typeMap = mapOf(typeOf<ArticleType>() to ArticleTypeNavType),
-                                enterTransition = articleEnterTransition,
-                                exitTransition = articleExitTransition,
-                            ) { navEntry ->
-                                val article: Article = navEntry.toRoute()
-                                // 启用自适应导航时由 effect 转交详情栈，不创建会抢先消费一次性交接数据的临时页面。
-                                if (!enableLandscapeListDetail) articleContent(article, navEntry)
-                            }
-                            composable<HotList> {
-                                HotListScreen(innerPadding)
-                            }
-                            composable<Follow> {
-                                FollowScreen(
-                                    scrollToTopTrigger = scrollToTopTrigger,
-                                    innerPadding = innerPadding,
-                                    parentPagerState = mainPagerState,
-                                )
-                            }
-                            composable<Daily> {
-                                DailyScreen()
-                            }
-                            composable<History> {
-                                LegacyLocalHistoryScreen(innerPadding)
-                            }
-                            composable<OnlineHistory> {
-                                OnlineHistoryScreen()
-                            }
-                            composable<Account> {
-                                AccountSettingScreen(innerPadding)
-                            }
-                            composable<Search>(
-                                enterTransition = {
-                                    if (initialState.destination.hasRoute<Search>()) {
-                                        EnterTransition.None
-                                    } else {
-                                        fadeIn(animationSpec = tween(durationMillis = 240)) +
-                                            slideInVertically(animationSpec = tween(durationMillis = 280)) { it / 16 } +
-                                            scaleIn(
-                                                animationSpec = tween(durationMillis = 280),
-                                                initialScale = 0.985f,
-                                            )
-                                    }
-                                },
-                                popExitTransition = {
-                                    if (targetState.destination.hasRoute<Search>()) {
-                                        ExitTransition.None
-                                    } else {
-                                        fadeOut(animationSpec = tween(durationMillis = 180)) +
-                                            slideOutVertically(animationSpec = tween(durationMillis = 220)) { it / 20 } +
-                                            scaleOut(
-                                                animationSpec = tween(durationMillis = 220),
-                                                targetScale = 0.985f,
-                                            )
-                                    }
-                                },
-                            ) { navEntry ->
-                                val search: Search = navEntry.toRoute()
-                                SearchScreen(search)
-                            }
-                            composable<Collections> { navEntry ->
-                                val data: Collections = navEntry.toRoute()
-                                CollectionScreen(
-                                    urlToken = data.userToken,
-                                    contentPadding = innerPadding,
-                                )
-                            }
-                            composable<CollectionContent> { navEntry ->
-                                val content: CollectionContent = navEntry.toRoute()
-                                CollectionContentScreen(content.collectionId)
-                            }
-                            composable<Person> { navEntry ->
-                                val person: Person = navEntry.toRoute()
-                                PeopleScreen(person)
-                            }
-                            composable<Pin> { navEntry ->
-                                val pin: Pin = navEntry.toRoute()
-                                if (!enableLandscapeListDetail) PinScreen(pin)
-                            }
-                            accountSettings(reloadBottomBarPreferences, blocklistSettingsNlpContent)
-                            composable<Notification> {
-                                NotificationScreen()
-                            }
-                            composable<Notification.Entry> { navEntry ->
-                                val entry: Notification.Entry = navEntry.toRoute()
-                                NotificationTimelineScreen(entry.entryName, entry.title)
-                            }
-                            composable<Notification.Invitations> {
-                                NotificationTimelineScreen("invite", "邀请回答")
-                            }
-                            composable<Notification.Message> { navEntry ->
-                                PrivateMessageScreen(navEntry.toRoute())
-                            }
-                            composable<Notification.NotificationSettings> { navEntry ->
-                                NotificationSettingsScreen(
-                                    setting = navEntry.toRoute<Notification.NotificationSettings>().setting,
-                                )
-                            }
-                            composable<SentenceSimilarityTest> {
-                                sentenceSimilarityContent()
                             }
                         }
                     }

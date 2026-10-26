@@ -1906,7 +1906,8 @@ private fun UserInfoHeader(
                 modifier = Modifier
                     .testTag(PEOPLE_SCREEN_AVATAR_TAG)
                     .padding(end = 16.dp)
-                    .size(80.dp)
+                    .sharedTransitionElement(key = "personAvatar-${viewModel.memberHashId}", sharedContent = true)
+                    .size(72.dp)
                     .clip(CircleShape)
                     .clickable {
                         openImagePreview(viewModel.avatar.substringBefore("_") + ".jpg")
@@ -1919,7 +1920,9 @@ private fun UserInfoHeader(
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .sharedTransitionElement(key = "personName-${viewModel.memberHashId}"),
                     )
                     viewModel.officialBadge?.let { badge ->
                         AuthorBadge(

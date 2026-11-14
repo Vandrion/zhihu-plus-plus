@@ -26,15 +26,12 @@ import com.github.zly2006.zhihu.viewmodel.CommentItem
 import com.github.zly2006.zhihu.viewmodel.PaginationEnvironment
 import com.github.zly2006.zhihu.viewmodel.ZhihuApiEnvironment
 import com.github.zly2006.zhihu.viewmodel.comment.RootCommentViewModel.Companion.submitCommentUrl
-import com.github.zly2006.zhihu.viewmodel.postSigned
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /**
  * 注意：此view model不按照正常VM生命期管理，不要使用viewModel()函数创建
@@ -75,6 +72,7 @@ class ChildCommentViewModel(
         commentText: String,
         environment: ZhihuApiEnvironment,
         replyToCommentId: String?,
+        syncToPin: Boolean,
         onSuccess: () -> Unit,
     ) {
         val commentHolder = content as CommentHolder
@@ -82,16 +80,13 @@ class ChildCommentViewModel(
 
         viewModelScope.launch {
             try {
-                // Escape HTML special characters to prevent HTML injection
-                val escapedText = commentText.escapeCommentHtml()
+                val requestBody = commentHolder.buildSubmitCommentBody(
+                    commentText = commentText,
+                    replyToCommentId = replyToCommentId,
+                    syncToPin = syncToPin,
+                )
 
-                // Use buildJsonObject to properly escape JSON special characters
-                val requestBody = buildJsonObject {
-                    put("content", "<p>$escapedText</p>")
-                    put("reply_comment_id", replyToCommentId ?: commentHolder.commentId)
-                }
-
-                val response = environment.postSigned(commentHolder.article.submitCommentUrl) {
+                val response = environment.post(commentHolder.article.submitCommentUrl) {
                     contentType(ContentType.Application.Json)
                     setBody(requestBody)
                 }

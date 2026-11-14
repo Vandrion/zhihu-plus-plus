@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_REPO = "vandrion/zhihu-plus-plus"
+DEFAULT_REPO = "Vandrion/zhihu-plus-plus"
 DEFAULT_ASSET = "zhihu++-lite.apk"
 DEFAULT_NEW_PACKAGE = "com.github.vandrion.zhplus.lite.release"
 DEFAULT_APKTOOL_VERSION = "v3.0.2"

@@ -128,7 +128,7 @@ object ZhihuMockApi {
             """.trimIndent()
         mockJson(
             method = HttpMethod.Get,
-            url = "https://api.github.com/repos/vandrion/zhihu-plus-plus/releases/latest",
+            url = "https://api.github.com/repos/Vandrion/zhihu-plus-plus/releases/latest",
             body =
                 """
                 {

@@ -39,7 +39,7 @@ class SemanticVersion(
         override fun deserialize(decoder: Decoder) = fromString(decoder.decodeString())
 
         private val REGEX = Regex("""[vV]?(?<components>\d+(?:\.\d+)*)(?:-(?<pre>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(?<build>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?""")
-        private val FORK_RELEASE_SUFFIX_REGEX = Regex("""(?:[0-9a-fA-F]{7,40}|vandrion\.\d+)""")
+        private val FORK_RELEASE_SUFFIX_REGEX = Regex("""[0-9a-fA-F]{7,40}""")
 
         fun fromString(version: String): SemanticVersion {
             val match = REGEX.matchEntire(version) ?: throw IllegalArgumentException("Invalid version string")

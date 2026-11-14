@@ -26,8 +26,8 @@ import io.ktor.http.HttpHeaders
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-const val ZHIHU_PLUS_PLUS_GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/vandrion/zhihu-plus-plus/releases/latest"
-const val ZHIHU_PLUS_PLUS_GITHUB_NIGHTLY_RELEASE_URL = "https://api.github.com/repos/vandrion/zhihu-plus-plus/releases/tags/nightly"
+const val ZHIHU_PLUS_PLUS_GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/Vandrion/zhihu-plus-plus/releases/latest"
+const val ZHIHU_PLUS_PLUS_GITHUB_NIGHTLY_RELEASE_URL = "https://api.github.com/repos/Vandrion/zhihu-plus-plus/releases/tags/nightly"
 
 @Serializable
 data class GithubRelease(

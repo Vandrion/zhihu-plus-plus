@@ -1,6 +1,6 @@
 # Zhihu++：注重隐私、互联网个人权利和无广告的知乎客户端
 
-[![GitHub release](https://img.shields.io/github/v/release/vandrion/zhihu-plus-plus)](https://github.com/vandrion/zhihu-plus-plus/releases)
+[![GitHub release](https://img.shields.io/github/v/release/Vandrion/zhihu-plus-plus)](https://github.com/Vandrion/zhihu-plus-plus/releases)
 
 本项目还不够完善，欢迎PR。
 
@@ -32,7 +32,7 @@ Zhihu++独创本地推荐算法，把内容推荐完全放在本地进行，为�
 
 告别知乎 110MB+ 的 Android 客户端，Lite APK 只要不到 4 MB！
 
-[点我下载](https://github.com/vandrion/zhihu-plus-plus/releases)
+[点我下载](https://github.com/Vandrion/zhihu-plus-plus/releases)
 
 桌面版提供 Windows MSI 安装包与 Linux AppImage（均内置 Java 运行时，下载安装即可使用，无需另外安装 Java），macOS 提供 arm64 原生应用。
 
@@ -135,7 +135,7 @@ Zhihu++独创本地推荐算法，把内容推荐完全放在本地进行，为�
 
 感谢所有为 Zhihu++ 做出贡献的开发者与用户，正是你们让这个项目持续变得更好。
 
-[![Contributors](https://ghcontrib.pages.dev/image?repo=vandrion/zhihu-plus-plus)](https://github.com/vandrion/zhihu-plus-plus/graphs/contributors)
+[![Contributors](https://ghcontrib.pages.dev/image?repo=Vandrion/zhihu-plus-plus)](https://github.com/Vandrion/zhihu-plus-plus/graphs/contributors)
 
 <details>
 <summary>碎碎念</summary>

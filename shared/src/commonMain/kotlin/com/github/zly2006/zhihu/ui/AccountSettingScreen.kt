@@ -585,10 +585,10 @@ fun AccountSettingScreen(
                 )
                 SettingItem(
                     title = { Text("GitHub 项目地址") },
-                    description = { Text("https://github.com/vandrion/zhihu-plus-plus") },
+                    description = { Text("https://github.com/Vandrion/zhihu-plus-plus") },
                     icon = { Icon(painterResource(Res.drawable.ic_github_24dp), null) },
                     onClick = {
-                        openSystemUrl("https://github.com/vandrion/zhihu-plus-plus")
+                        openSystemUrl("https://github.com/Vandrion/zhihu-plus-plus")
                     },
                     endAction = {
                         Icon(

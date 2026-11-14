@@ -162,7 +162,7 @@ fun applySegmentInfosToHtml(
             val paragraph = segmentInfosByPid[target.attr("data-pid")] ?: return@mapNotNull null
             if (target.text() != paragraph.text) return@mapNotNull null
             // TODO(#418): 支持在保留内联格式的同时注入 segment_infos。
-            // https://github.com/vandrion/zhihu-plus-plus/issues/418
+            // https://github.com/zly2006/zhihu-plus-plus/issues/418
             if (target.childNodes().any(Node::hasUnsupportedSegmentInfoFormat)) return@mapNotNull null
             target to SegmentTextParagraph(
                 pid = paragraph.pid,

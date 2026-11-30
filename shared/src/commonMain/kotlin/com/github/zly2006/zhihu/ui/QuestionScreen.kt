@@ -352,13 +352,15 @@ fun QuestionScreen(
                 isLoading = { viewModel.isLoading },
                 key = { it.stableKey },
                 listState = listState,
+                // sticky 的排序栏以列表视口为 pinned 参照：innerPadding 必须留在 modifier 上收窄视口
+                // （视口顶 = TopAppBar 下方），不能改成 contentPadding——contentPadding.top 是可滚动
+                // 留白，pinned 的排序栏会贴到屏幕顶被 TopAppBar 挡住，表现为排序栏上滑时"消失"。
+                // 上游 0.32.1 的 contentPadding 方案服务其可折叠头部（排序栏非 sticky）， fork 不适用。
                 modifier = Modifier
+                    .padding(innerPadding)
                     .pageTurnViewportWithGuide(pageTurnTarget)
                     .testTag(QUESTION_SCREEN_LIST_TAG),
-                contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = innerPadding.calculateBottomPadding() + readingPlayerOverlayPadding,
-                ),
+                contentPadding = PaddingValues(bottom = readingPlayerOverlayPadding),
                 footer = ProgressIndicatorFooter,
                 topContent = {
                     item {

@@ -63,14 +63,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -105,6 +101,10 @@ import com.github.zly2006.zhihu.platform.rememberSettingsStore
 import com.github.zly2006.zhihu.platform.rememberUserMessageSink
 import com.github.zly2006.zhihu.platform.rememberZhihuWebUrlOpener
 import com.github.zly2006.zhihu.reading.RegisterReadingQueueSource
+import com.github.zly2006.zhihu.ui.components.AppIconButton
+import com.github.zly2006.zhihu.ui.components.AppOutlinedButton
+import com.github.zly2006.zhihu.ui.components.AppScaffold
+import com.github.zly2006.zhihu.ui.components.AppTopAppBar
 import com.github.zly2006.zhihu.ui.components.CommentScreenComponent
 import com.github.zly2006.zhihu.ui.components.FeedCard
 import com.github.zly2006.zhihu.ui.components.FeedPullToRefresh
@@ -241,7 +241,7 @@ fun QuestionScreen(
         }
     }
 
-    Scaffold(
+    AppScaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             QuestionTopBar(
@@ -353,10 +353,12 @@ fun QuestionScreen(
                 key = { it.stableKey },
                 listState = listState,
                 modifier = Modifier
-                    .padding(innerPadding)
                     .pageTurnViewportWithGuide(pageTurnTarget)
                     .testTag(QUESTION_SCREEN_LIST_TAG),
-                contentPadding = PaddingValues(bottom = readingPlayerOverlayPadding),
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = innerPadding.calculateBottomPadding() + readingPlayerOverlayPadding,
+                ),
                 footer = ProgressIndicatorFooter,
                 topContent = {
                     item {
@@ -581,7 +583,7 @@ private fun QuestionTopBar(
     onShare: () -> Unit,
     canShare: Boolean,
 ) {
-    TopAppBar(
+    AppTopAppBar(
         title = {
             AnimatedContent(
                 targetState = showTitle,
@@ -599,15 +601,15 @@ private fun QuestionTopBar(
             }
         },
         navigationIcon = {
-            IconButton(onClick = onNavigateBack) {
+            AppIconButton(onClick = onNavigateBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
             }
         },
         actions = {
-            IconButton(onClick = onOpenLog, modifier = Modifier.testTag(QUESTION_VIEW_LOG_BUTTON_TAG)) {
+            AppIconButton(onClick = onOpenLog, modifier = Modifier.testTag(QUESTION_VIEW_LOG_BUTTON_TAG)) {
                 Icon(Icons.Filled.History, contentDescription = "日志")
             }
-            IconButton(
+            AppIconButton(
                 onClick = onShare,
                 enabled = canShare,
                 modifier = Modifier.testTag(QUESTION_SHARE_BUTTON_TAG),
@@ -649,7 +651,7 @@ private fun QuestionHeaderSection(
                 StatItem(icon = Icons.Outlined.ChatBubbleOutline, text = "${formatCompactCount(commentCount)} 评论")
                 StatItem(icon = Icons.Outlined.FavoriteBorder, text = "${formatCompactCount(followerCount)} 关注")
             }
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onShowComments,
                 modifier = Modifier.testTag(QUESTION_COMMENTS_BUTTON_TAG),
             ) {

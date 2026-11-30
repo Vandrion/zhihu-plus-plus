@@ -76,7 +76,6 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -128,6 +127,7 @@ import com.github.zly2006.zhihu.platform.rememberSettingsStore
 import com.github.zly2006.zhihu.platform.rememberUserMessageSink
 import com.github.zly2006.zhihu.platform.rememberZhihuWebUrlOpener
 import com.github.zly2006.zhihu.reading.RegisterReadingQueueSource
+import com.github.zly2006.zhihu.ui.components.AppOutlinedButton
 import com.github.zly2006.zhihu.ui.components.AuthorBadge
 import com.github.zly2006.zhihu.ui.components.FeedCard
 import com.github.zly2006.zhihu.ui.components.PageTurnTarget
@@ -1765,7 +1765,7 @@ private fun PeopleListItem(
                 )
             }
         }
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = {
                 navigator.onNavigate(
                     Person(
@@ -1859,7 +1859,7 @@ private fun SortBar(
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = { onSortChange("voteups") },
             modifier = Modifier
                 .weight(1f)
@@ -1876,7 +1876,7 @@ private fun SortBar(
         ) {
             Text("按热度")
         }
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = { onSortChange("created") },
             modifier = Modifier
                 .weight(1f)

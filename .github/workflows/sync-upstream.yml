@@ -59,9 +59,9 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Push synced master
+      - name: Push synced main
         if: steps.merge.outputs.changed == 'true'
-        run: git push origin HEAD:master
+        run: git push origin HEAD:main
 
       - name: Detect new upstream release
         id: upstream_release
@@ -94,10 +94,10 @@ jobs:
           (needs.sync.outputs.changed == 'true' || needs.sync.outputs.new_upstream_release == 'true' || inputs.force_publish)
       }}
     steps:
-      - name: Checkout synced master
+      - name: Checkout synced main
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: main
           fetch-depth: 0
 
       - name: Configure git author
@@ -156,7 +156,7 @@ jobs:
         run: |
           ref="$RELEASE_REF"
           if [ "$RELEASE_CHANNEL" = "nightly" ]; then
-            ref="master"
+            ref="main"
           fi
           gh workflow run build.yml \
             --repo "$GITHUB_REPOSITORY" \
